@@ -1,0 +1,21 @@
+import torch
+
+
+def linear_schedule(T=1000, beta_1=1e-4, beta_T=0.02, dtype=torch.float64):
+    """Linear noise schedule of Ho et al. 2020 (section 4).
+
+    Index convention (option B): every table has length T+1.
+    Position t holds the paper's quantity at step t, for t = 1..T.
+    Position 0 is padding meaning "no noise yet": beta_0 = 0, alpha_0 = 1, alpha_bar_0 = 1.
+    """
+    beta = torch.linspace(beta_1, beta_T, T, dtype=dtype)
+    beta = torch.cat([torch.zeros(1, dtype=dtype), beta])
+    alpha = 1 - beta
+    alpha_bar = torch.cumprod(alpha, dim=0)
+    return {
+        "beta": beta,
+        "alpha": alpha,
+        "alpha_bar": alpha_bar,
+        "sqrt_alpha_bar": torch.sqrt(alpha_bar),
+        "sqrt_one_minus_alpha_bar": torch.sqrt(1 - alpha_bar),
+    }
