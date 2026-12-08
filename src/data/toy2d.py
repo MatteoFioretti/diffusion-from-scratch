@@ -15,12 +15,15 @@ Normalization: by the law of total variance, each coordinate has
 so dividing by sqrt(sigma^2 + R^2/2) gives unit variance. Valid for K >= 3.
 """
 
-def sample_gaussians_on_circle(N, K=8, R=2.0, sigma=0.15, seed=0, normalize=True):
+def sample_gaussians_on_circle(N, K=8, R=2.0, sigma=0.15, seed=0, normalize=True,  return_labels=False):
     """Sample N points from the mixture above.
+
+    return_labels: if True, also return the blob index of each point
 
     returns: points  (N, 2)  the samples
              centres (N, 2)  the centre mu_k each point was drawn around
-             Both are divided by the same std when normalize=True.
+             labels  (N,)    int64 in 0..K-1, only when return_labels=True
+             Both points and centres are divided by the same std when normalize=True.
     """
     g = torch.Generator().manual_seed(seed)                 # local RNG: same seed -> same dataset
 
@@ -41,6 +44,9 @@ def sample_gaussians_on_circle(N, K=8, R=2.0, sigma=0.15, seed=0, normalize=True
         points = points / std
         centres = centres / std
 
+    if return_labels:
+        return points, centres, k
+    
     return points, centres
 
 
