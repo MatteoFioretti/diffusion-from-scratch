@@ -20,3 +20,27 @@ class ResBlock(nn.Module):
         h = h + e[:, :, None, None]
         h = self.block_2(h)
         return self.shortcut(x) + h
+
+class Downsample(nn.Module):
+    def __init__(self, c):
+        super().__init__()
+        self.block = nn.Conv2d(c, c, kernel_size=3, stride=2, padding=1)
+
+    def forward(self, x):
+        return self.block(x)
+
+
+class Upsample(nn.Module):
+    def __init__(self, c):
+        super().__init__()
+        self.block = nn.Conv2d(c, c, kernel_size=3, padding=1)
+
+    def forward(self, x):
+        nearest_2 = F.interpolate(x, scale_factor=2, mode="nearest")
+        return self.block(nearest_2)
+
+
+"""
+Upsample(c): F.interpolate(x, scale_factor=2, mode="nearest"), 
+then Conv2d(c, c, 3, padding=1). (B, c, H, W) → (B, c, 2H, 2W).
+"""
