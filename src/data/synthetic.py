@@ -50,4 +50,46 @@ def shape_mask(shape: str, size: int):
         return triangle
     else:                   
         raise ValueError("invalid shape")
-    
+
+
+def sample_layout(rng, size1, size2):
+    x1 = rng.integers(1, 31 - size1 - 3 -size2)
+    x2 = rng.integers(x1 + size1 + 3, 31 - size2)
+    y1 = rng.integers(1, 31 - size1)
+    y2 = rng.integers(1, 31 - size2)
+    return (x1, y1), (x2, y2)
+
+
+IMG = 32                      # canvas side, px
+SIZE_MIN, SIZE_MAX = 8, 11    # object side / diameter, inclusive
+
+
+def render(combo, rng):
+    """Draw one image of a combo ((c1, s1), (c2, s2)); object 1 is the left one.
+
+    rng: np.random.Generator, shared with the caller so the dataset is reproducible
+    returns: img   uint8 (32, 32, 3), black background
+             attrs list of 2 dicts (left object first): colour, shape, x, y (top-left), size
+    """
+    (c1, s1), (c2, s2) = combo
+
+    # 1. sizes, then positions (same rng for both)
+    size1, size2 = (int(v) for v in rng.integers(SIZE_MIN, SIZE_MAX, size=2, endpoint=True))
+    (x1, y1), (x2, y2) = sample_layout(rng, size1, size2)
+
+    # 2. black canvas, then paint each object through its mask (rows = y, cols = x)
+    img = np.zeros((IMG, IMG, 3), dtype=np.uint8)
+    for colour, shape, x, y, size in ((c1, s1, x1, y1, size1), (c2, s2, x2, y2, size2)):
+        mask = shape_mask(shape, size)                      # bool (size, size)
+        img[y:y + size, x:x + size][mask] = COLORS[colour]  # window (size, size, 3), True pixels -> colour
+
+    # 3. ground truth, in the same order as the caption
+    attrs = [dict(colour=c, shape=s, x=int(x), y=int(y), size=int(sz))
+             for c, s, x, y, sz in ((c1, s1, x1, y1, size1), (c2, s2, x2, y2, size2))]
+    return img, attrs
+
+
+def caption(combo):
+    """Caption template from the design: object 1 is the left one."""
+    (c1, s1), (c2, s2) = combo
+    return f"a {c1} {s1} left of a {c2} {s2}"
