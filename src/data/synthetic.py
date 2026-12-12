@@ -155,3 +155,63 @@ def make_splits(out_dir=DATA_DIR):
         paths[name] = out_dir / f"{name}.npz"
         np.savez_compressed(paths[name], **d)
     return paths
+
+# ---------------------------------------------------------------------------------------------
+# Loading (Card 5 step 3h) and captions (step 4)
+# ---------------------------------------------------------------------------------------------
+
+COLOUR_NAMES = list(COLORS)      # index <-> name, the order used in the saved `colour` arrays
+
+
+def load_synthetic(split, root=DATA_DIR):
+    """Load a saved split ready for diffusion, like load_mnist.
+
+    split: "train", "test" or "heldout" (files written by make_splits)
+    returns: images torch.float32 (N, 3, 32, 32) in [-1, 1], per channel: v / 127.5 - 1
+             attrs  dict of torch.int64 (N, 2) tensors: colour, shape, x, y, size (object 0 = left)
+
+    The uint8 -> float conversion happens BEFORE scaling: uint8 arithmetic wraps around at 255.
+    Channels move to dim 1 (HWC on disk -> CHW for conv layers). Never flip these images:
+    a horizontal flip would contradict "left of" in the caption.
+    """
+    import torch                                             # numpy-only module otherwise
+
+    path = Path(root) / f"{split}.npz"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found: run make_splits() first")
+    with np.load(path) as d:
+        arrays = {k: d[k] for k in d.files}
+    images = torch.from_numpy(arrays.pop("images")).permute(0, 3, 1, 2).float() / 127.5 - 1.0
+    attrs = {k: torch.from_numpy(v) for k, v in arrays.items()}
+    return images, attrs
+
+
+def combo_from_indices(colour_row, shape_row):
+    """((c1, s1), (c2, s2)) names from one image's index rows, e.g. colour[k], shape[k]."""
+    return tuple((COLOUR_NAMES[int(c)], SHAPES[int(s)]) for c, s in zip(colour_row, shape_row))
+
+
+def captions_from_indices(colour, shape):
+    """Captions for a whole split, rebuilt from the stored (N, 2) index arrays.
+
+    Captions are never stored: rebuilding them from the ground truth means they cannot disagree
+    with the image. Card 6 encodes these strings with CLIP.
+    """
+    return [caption(combo_from_indices(c, s)) for c, s in zip(colour, shape)]
+
+
+def parse_caption(text):
+    """Inverse of caption: "a red square left of a blue circle" -> (("red", "square"), ("blue", "circle")).
+
+    Strict on purpose: anything that is not exactly the template, with known colour and shape
+    words, raises ValueError instead of returning a guess. Check 10.4 (round trip) relies on it.
+    """
+    words = text.strip().split()
+    if (len(words) != 8 or words[0] != "a" or words[3:6] != ["left", "of", "a"]):
+        raise ValueError(f"caption does not match 'a <colour> <shape> left of a <colour> <shape>': {text!r}")
+    c1, s1, c2, s2 = words[1], words[2], words[6], words[7]
+    for word, vocab, kind in ((c1, COLOUR_NAMES, "colour"), (c2, COLOUR_NAMES, "colour"),
+                              (s1, SHAPES, "shape"), (s2, SHAPES, "shape")):
+        if word not in vocab:
+            raise ValueError(f"unknown {kind} {word!r} in caption {text!r}")
+    return (c1, s1), (c2, s2)
