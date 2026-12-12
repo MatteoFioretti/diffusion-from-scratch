@@ -9,7 +9,7 @@ def timestep_embedding(t, d):
              omega_i = 10000^(-i/(d/2)), all values in [-1, 1]
     """
     h = d//2
-    i = torch.arange(h)
+    i = torch.arange(h, device=t.device)
     omega = 1/10000**(i/h)
     args = torch.outer(t.float(), omega)
     emb = torch.cat((torch.sin(args), torch.cos(args)), dim=-1)
