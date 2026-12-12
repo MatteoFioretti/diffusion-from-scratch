@@ -8,7 +8,7 @@ SHAPES = ["circle", "square", "triangle"]
 
 PAIRS =  [(color, shape) for shape in SHAPES for color in COLORS]
 
-HELD_OUT = [("red", "triangle"), ("green", "circle"), ("blue", "square")]
+HELD_OUT = {("red", "triangle"), ("green", "circle"), ("blue", "square")}
 
 def all_combos():
     combos = []
@@ -27,6 +27,7 @@ heldout_combos = [combo for combo in all_combos() if combo[0] in HELD_OUT or com
 def shape_mask(shape: str, size: int):
     if shape == "square":  
         return np.ones((size, size), dtype=bool)
+    
     elif shape == "circle":
         circle = np.zeros((size, size), dtype=bool)
         centre = size/2
@@ -38,6 +39,7 @@ def shape_mask(shape: str, size: int):
                 if dist < radius**2:
                     circle[row][col] = 1
         return circle  
+    
     elif shape == "triangle": 
         triangle = np.zeros((size, size), dtype=bool)
         centre = size/2
@@ -48,15 +50,16 @@ def shape_mask(shape: str, size: int):
                 if abs(col + 0.5 - centre) <= y/2:
                     triangle[row][col] = 1
         return triangle
+    
     else:                   
         raise ValueError("invalid shape")
 
 
 def sample_layout(rng, size1, size2):
-    x1 = rng.integers(1, 31 - size1 - 3 -size2)
-    x2 = rng.integers(x1 + size1 + 3, 31 - size2)
-    y1 = rng.integers(1, 31 - size1)
-    y2 = rng.integers(1, 31 - size2)
+    x1 = rng.integers(1, 31 - size1 - 3 -size2, endpoint=True)
+    x2 = rng.integers(x1 + size1 + 3, 31 - size2, endpoint=True)
+    y1 = rng.integers(1, 31 - size1, endpoint=True)
+    y2 = rng.integers(1, 31 - size2, endpoint=True)
     return (x1, y1), (x2, y2)
 
 
@@ -80,7 +83,7 @@ def render(combo, rng):
     # 2. black canvas, then paint each object through its mask (rows = y, cols = x)
     img = np.zeros((IMG, IMG, 3), dtype=np.uint8)
     for colour, shape, x, y, size in ((c1, s1, x1, y1, size1), (c2, s2, x2, y2, size2)):
-        mask = shape_mask(shape, size)                      # bool (size, size)
+        mask = cached_mask(shape, size)                   # bool (size, size)
         img[y:y + size, x:x + size][mask] = COLORS[colour]  # window (size, size, 3), True pixels -> colour
 
     # 3. ground truth, in the same order as the caption
@@ -93,3 +96,38 @@ def caption(combo):
     """Caption template from the design: object 1 is the left one."""
     (c1, s1), (c2, s2) = combo
     return f"a {c1} {s1} left of a {c2} {s2}"
+
+from functools import lru_cache
+
+@lru_cache(maxsize=None)
+def cached_mask(shape, size):
+    """shape_mask computed once per (shape, size) and reused: only 3 shapes x 4 sizes exist.
+
+    The array is made read-only, so code that tries to modify a shared mask raises an error
+    instead of silently corrupting every later image.
+    """
+    m = shape_mask(shape, size)
+    m.flags.writeable = False
+    return m
+
+
+def generate_split(combos, n, seed):
+    rng = np.random.default_rng(seed)
+    colour_names = list(COLORS)
+    images = np.zeros((n,32,32,3), dtype=np.uint8)
+    colour = np.zeros((n,2), dtype=np.int64)
+    shape = np.zeros((n,2), dtype=np.int64 )
+    x = np.zeros((n,2), dtype=np.int64)
+    y = np.zeros((n,2), dtype=np.int64)
+    size = np.zeros((n,2), dtype=np.int64)   
+    
+    for k in range(n):
+        combo = combos[rng.integers(0, len(combos))]
+        img, attrs = render(combo, rng)
+        images[k] = img
+        for obj in range(2):
+            colour[k, obj] = colour_names.index(attrs[obj]["colour"])
+            shape[k, obj] = SHAPES.index(attrs[obj]["shape"])
+            x[k, obj], y[k, obj], size[k, obj] = attrs[obj]["x"], attrs[obj]["y"], attrs[obj]["size"]
+
+    return dict(images=images, colour=colour, shape=shape, x=x, y=y, size=size)
