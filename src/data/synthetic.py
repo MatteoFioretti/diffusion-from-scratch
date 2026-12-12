@@ -131,3 +131,27 @@ def generate_split(combos, n, seed):
             x[k, obj], y[k, obj], size[k, obj] = attrs[obj]["x"], attrs[obj]["y"], attrs[obj]["size"]
 
     return dict(images=images, colour=colour, shape=shape, x=x, y=y, size=size)
+
+from pathlib import Path
+
+DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "synthetic"   # <repo>/data/synthetic (gitignored)
+
+# split name -> (which combos, number of images, seed); fixed here so every run builds the same files
+SPLITS = {
+    "train":   ("train",   50_000, 0),
+    "test":    ("train",    5_000, 1),
+    "heldout": ("heldout",  5_000, 2),
+}
+
+
+def make_splits(out_dir=DATA_DIR):
+    """Generate the three splits and save each to <out_dir>/<split>.npz. Returns the paths."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pools = {"train": train_combos, "heldout": heldout_combos}
+    paths = {}
+    for name, (pool, n, seed) in SPLITS.items():
+        d = generate_split(pools[pool], n, seed)
+        paths[name] = out_dir / f"{name}.npz"
+        np.savez_compressed(paths[name], **d)
+    return paths
